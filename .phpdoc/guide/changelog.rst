@@ -10,6 +10,14 @@ All available versions as well as further information about requirements and dep
 `Packagist repository <https://packagist.org/packages/opencultureconsulting/updater>`_ and on the
 `GitHub releases page <https://github.com/opencultureconsulting/composer-updater/releases>`_.
 
+v1.0.1
+======
+
+**Bugfix Release**
+
+* Restore the application's package name after `composer create-project` if another plugin removed it from
+  `composer.json` (e.g. Symfony Flex), since `app:upgrade` needs it to find the application's releases
+
 v1.0.0
 ======
 

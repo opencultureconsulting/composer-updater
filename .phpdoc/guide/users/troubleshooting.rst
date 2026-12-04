@@ -213,6 +213,21 @@ Composer doesn't know the command. Check that
 If the installed version doesn't include the plugin yet, you have to upgrade it manually once, following the
 application's upgrade instructions.
 
+"The application's composer.json does not define a package name."
+-----------------------------------------------------------------
+
+The plugin needs the application's package name to find its releases, but the `name` property is missing from the
+`composer.json` in the application's directory. Symfony Flex removes it (together with `description`) after
+`composer create-project`. Since version 1.0.1, the plugin restores the name right after Flex removed it. Installations
+created with an older version, or whose `composer.json` was changed by other means, have to be fixed manually once.
+Add the name to the application's `composer.json`, e.g. with
+
+.. code-block:: shell
+
+  composer config name acme/blog
+
+Use the package name of your application, as listed on Packagist or in its repository.
+
 "Permission denied" / "Directory ... is not writable."
 -------------------------------------------------------
 

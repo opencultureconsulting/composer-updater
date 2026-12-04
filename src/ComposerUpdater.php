@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace OCC\ComposerUpdater;
 
 use Composer\Composer;
+use Composer\Factory;
 use Composer\EventDispatcher\EventSubscriberInterface;
 use Composer\IO\IOInterface;
 use Composer\Plugin\Capability\CommandProvider as CommandProviderCapability;
@@ -40,6 +41,8 @@ use Override;
  * version whenever Composer knows it for sure (i.e. right after
  * "composer create-project" or after an upgrade), because Composer cannot
  * detect the root package's version in deployments without VCS metadata.
+ * It also restores the application's package name if another plugin
+ * removed it from composer.json after "composer create-project".
  *
  * @author Sebastian Meyer <sebastian.meyer@opencultureconsulting.com>
  * @package ComposerUpdater
@@ -48,6 +51,14 @@ use Override;
  */
 final class ComposerUpdater implements PluginInterface, Capable, EventSubscriberInterface
 {
+    /**
+     * The priority of the "post-create-project-cmd" listener.
+     *
+     * It is negative, so the listener runs after those of other plugins with
+     * the default priority (e.g. Symfony Flex, which removes the name).
+     */
+    private const RESTORE_NAME_PRIORITY = -100;
+
     /**
      * Applies plugin modifications to Composer.
      *
@@ -106,14 +117,15 @@ final class ComposerUpdater implements PluginInterface, Capable, EventSubscriber
     /**
      * Returns the events this plugin subscribes to.
      *
-     * @return array<string, string>
+     * @return array<string, string|array{string, int}>
      */
     #[Override]
     public static function getSubscribedEvents(): array
     {
         return [
             ScriptEvents::POST_INSTALL_CMD => 'recordVersion',
-            ScriptEvents::POST_UPDATE_CMD => 'recordVersion'
+            ScriptEvents::POST_UPDATE_CMD => 'recordVersion',
+            ScriptEvents::POST_CREATE_PROJECT_CMD => ['restorePackageName', self::RESTORE_NAME_PRIORITY]
         ];
     }
 
@@ -137,5 +149,31 @@ final class ComposerUpdater implements PluginInterface, Capable, EventSubscriber
         $composer = $event->getComposer();
         $package = $composer->getPackage();
         VersionStore::write($composer, $package->getPrettyVersion(), $package->getVersion());
+    }
+
+    /**
+     * Restores the package name if it was removed from composer.json.
+     *
+     * Symfony Flex removes "name" and "description" from the composer.json of
+     * a newly created project, but the "app:upgrade" command needs the name to
+     * find the application's releases. The name is still known, because the
+     * root package was loaded before the file was changed.
+     *
+     * @param Event $event The script event
+     *
+     * @return void
+     */
+    public function restorePackageName(Event $event): void
+    {
+        $name = $event->getComposer()->getPackage()->getName();
+        if ($name === '__root__') {
+            return;
+        }
+        if (PackageName::restore(Factory::getComposerFile(), $name)) {
+            $event->getIO()->write(sprintf(
+                '<info>Restored the package name "%s" in composer.json, which "composer app:upgrade" needs.</info>',
+                $name
+            ));
+        }
     }
 }
